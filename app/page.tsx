@@ -12,6 +12,7 @@ export default function Home() {
   const [draggedItem, setDraggedItem] = useState<Item | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const [username, setUsername] = useState("");
 
   // Initialize with default items if database is empty, and sync from Supabase
   useEffect(() => {
@@ -33,7 +34,8 @@ export default function Home() {
         await db.items.bulkAdd(supabaseItems.map(item => ({
           id: item.id,
           text: item.text,
-          order: item.order
+          order: item.order,
+          updatedby: item.updatedby
         })));
       } else {
         // Initialize with default items if both are empty
@@ -63,11 +65,11 @@ export default function Home() {
           console.log("Change received!", payload);
 
           if (payload.eventType === "INSERT") {
-            const newItem = payload.new as { id: string; text: string; order: string };
-            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order });
+            const newItem = payload.new as { id: string; text: string; order: string; updatedby?: string };
+            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, updatedby: newItem.updatedby });
           } else if (payload.eventType === "UPDATE") {
-            const updatedItem = payload.new as { id: string; text: string; order: string };
-            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order });
+            const updatedItem = payload.new as { id: string; text: string; order: string; updatedby?: string };
+            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, updatedby: updatedItem.updatedby });
           } else if (payload.eventType === "DELETE") {
             const oldItem = payload.old as { id: string };
             await db.items.delete(oldItem.id);
@@ -116,7 +118,7 @@ export default function Home() {
     // Sync to Supabase
     await supabase
       .from("items")
-      .update({ order: newOrder })
+      .update({ order: newOrder, updatedby: username || "Anonymous" })
       .eq("id", draggedItem.id);
 
     setDraggedItem(null);
@@ -155,7 +157,7 @@ export default function Home() {
       // Sync to Supabase
       await supabase
         .from("items")
-        .update({ text: editText.trim() })
+        .update({ text: editText.trim(), updatedby: username || "Anonymous" })
         .eq("id", itemId);
     }
     setEditingId(null);
@@ -199,6 +201,19 @@ export default function Home() {
           <p className="text-zinc-600 dark:text-zinc-400">
             Drag items to reorder them. Click on a task name to edit it.
           </p>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="username" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              Your Username
+            </label>
+            <input
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Enter your name..."
+              className="px-3 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
           <div className="flex items-center gap-2 px-3 py-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
             <span className="flex h-2 w-2 relative">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
@@ -227,7 +242,7 @@ export default function Home() {
               onDrop={() => handleDrop(item)}
               className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
             >
-              <div className="flex-1 flex items-center gap-4">
+              <div className="flex-1 flex items-center gap-4 min-w-0">
                 {editingId === item.id ? (
                   <input
                     type="text"
@@ -239,12 +254,20 @@ export default function Home() {
                     className="flex-1 bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 px-2 py-1 rounded border-2 border-blue-500 focus:outline-none"
                   />
                 ) : (
-                  <span
-                    className="text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                    onClick={() => handleEditStart(item)}
-                  >
-                    {item.text}
-                  </span>
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
+                    <span
+                      className="text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block"
+                      onClick={() => handleEditStart(item)}
+                      title={item.text}
+                    >
+                      {item.text}
+                    </span>
+                    {item.updatedby && (
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate" title={`Updated by ${item.updatedby}`}>
+                        Updated by {item.updatedby}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
               <div className="flex items-center gap-3">
@@ -262,6 +285,9 @@ export default function Home() {
             </div>
           ))}
         </div>
+        <footer className="text-center text-sm text-zinc-500 dark:text-zinc-400">
+          Made by <a href="https://kalenwallin.com" target="_blank" rel="noopener noreferrer" className="hover:text-zinc-700 dark:hover:text-zinc-200 underline">Kalen Wallin</a>
+        </footer>
       </main>
     </div>
   );

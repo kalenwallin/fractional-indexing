@@ -4,6 +4,7 @@ export interface Item {
   id: string;
   text: string;
   order: string;
+  updatedby?: string | null;
 }
 
 const db = new Dexie("FractionalIndexingDB") as Dexie & {
