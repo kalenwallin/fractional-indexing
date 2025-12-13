@@ -1,22 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { generateKeyBetween } from "fractional-indexing";
-
-interface Item {
-  id: string;
-  text: string;
-  order: string;
-}
+import { useLiveQuery } from "dexie-react-hooks";
+import { db, type Item } from "./db";
 
 export default function Home() {
-  const [items, setItems] = useState<Item[]>([
-    { id: "1", text: "Task 1", order: generateKeyBetween(null, null) },
-    { id: "2", text: "Task 2", order: generateKeyBetween(generateKeyBetween(null, null), null) },
-    { id: "3", text: "Task 3", order: generateKeyBetween(generateKeyBetween(generateKeyBetween(null, null), null), null) },
-  ]);
-
+  // Use useLiveQuery for realtime data fetching
+  const items = useLiveQuery(() => db.items.toArray()) ?? [];
   const [draggedItem, setDraggedItem] = useState<Item | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+
+  // Initialize with default items if database is empty
+  useEffect(() => {
+    const initializeItems = async () => {
+      const count = await db.items.count();
+      if (count === 0) {
+        const defaultItems = [
+          { id: "1", text: "Task 1", order: generateKeyBetween(null, null) },
+          { id: "2", text: "Task 2", order: generateKeyBetween(generateKeyBetween(null, null), null) },
+          { id: "3", text: "Task 3", order: generateKeyBetween(generateKeyBetween(generateKeyBetween(null, null), null), null) },
+        ];
+        await db.items.bulkAdd(defaultItems);
+      }
+    };
+
+    initializeItems();
+  }, []);
 
   const handleDragStart = (item: Item) => {
     setDraggedItem(item);
@@ -26,7 +37,7 @@ export default function Home() {
     e.preventDefault();
   };
 
-  const handleDrop = (targetItem: Item) => {
+  const handleDrop = async (targetItem: Item) => {
     if (!draggedItem || draggedItem.id === targetItem.id) return;
 
     const sortedItems = [...items].sort((a, b) =>
@@ -47,30 +58,56 @@ export default function Home() {
       newOrder = generateKeyBetween(prevItem?.order || null, targetItem.order);
     }
 
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === draggedItem.id ? { ...item, order: newOrder } : item
-      )
-    );
+    // Update directly in IndexedDB
+    await db.items.update(draggedItem.id, { order: newOrder });
 
     setDraggedItem(null);
   };
 
-  const addItem = () => {
+  const addItem = async () => {
     const sortedItems = [...items].sort((a, b) =>
       a.order < b.order ? -1 : a.order > b.order ? 1 : 0
     );
     const lastOrder = sortedItems[sortedItems.length - 1]?.order || null;
     const newOrder = generateKeyBetween(lastOrder, null);
 
-    setItems([
-      ...items,
-      {
-        id: Date.now().toString(),
-        text: `Task ${items.length + 1}`,
-        order: newOrder,
-      },
-    ]);
+    // Add directly to IndexedDB
+    await db.items.add({
+      id: Date.now().toString(),
+      text: `Task ${items.length + 1}`,
+      order: newOrder,
+    });
+  };
+
+  const handleEditStart = (item: Item) => {
+    setEditingId(item.id);
+    setEditText(item.text);
+  };
+
+  const handleEditSave = async (itemId: string) => {
+    if (editText.trim()) {
+      await db.items.update(itemId, { text: editText.trim() });
+    }
+    setEditingId(null);
+    setEditText("");
+  };
+
+  const handleEditCancel = () => {
+    setEditingId(null);
+    setEditText("");
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, itemId: string) => {
+    if (e.key === "Enter") {
+      handleEditSave(itemId);
+    } else if (e.key === "Escape") {
+      handleEditCancel();
+    }
+  };
+
+  const handleDelete = async (itemId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    await db.items.delete(itemId);
   };
 
   const sortedItems = [...items].sort((a, b) =>
@@ -85,7 +122,7 @@ export default function Home() {
             Drag & Drop with Fractional Indexing
           </h1>
           <p className="text-zinc-600 dark:text-zinc-400">
-            Drag items to reorder them. The order is maintained using fractional indexing.
+            Drag items to reorder them. Click on a task name to edit it.
           </p>
         </div>
 
@@ -100,16 +137,44 @@ export default function Home() {
           {sortedItems.map((item) => (
             <div
               key={item.id}
-              draggable
+              draggable={editingId !== item.id}
               onDragStart={() => handleDragStart(item)}
               onDragOver={handleDragOver}
               onDrop={() => handleDrop(item)}
-              className="flex items-center justify-between p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+              className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
             >
-              <span className="text-zinc-900 dark:text-zinc-50">{item.text}</span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-                {item.order}
-              </span>
+              <div className="flex-1 flex items-center gap-4">
+                {editingId === item.id ? (
+                  <input
+                    type="text"
+                    value={editText}
+                    onChange={(e) => setEditText(e.target.value)}
+                    onBlur={() => handleEditSave(item.id)}
+                    onKeyDown={(e) => handleKeyDown(e, item.id)}
+                    autoFocus
+                    className="flex-1 bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 px-2 py-1 rounded border-2 border-blue-500 focus:outline-none"
+                  />
+                ) : (
+                  <span
+                    className="text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                    onClick={() => handleEditStart(item)}
+                  >
+                    {item.text}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                  {item.order}
+                </span>
+                <button
+                  onClick={(e) => handleDelete(item.id, e)}
+                  className="px-2 py-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
+                  title="Delete task"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           ))}
         </div>
