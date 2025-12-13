@@ -13,6 +13,7 @@ export default function Home() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [username, setUsername] = useState("");
+  const [showSuccess, setShowSuccess] = useState(false);
 
   // Initialize with default items if database is empty, and sync from Supabase
   useEffect(() => {
@@ -124,12 +125,19 @@ export default function Home() {
     setDraggedItem(null);
   };
 
-  const addItem = async () => {
+  const addItem = async (position: 'top' | 'bottom' = 'bottom') => {
     const sortedItems = [...items].sort((a, b) =>
       a.order < b.order ? -1 : a.order > b.order ? 1 : 0
     );
-    const lastOrder = sortedItems[sortedItems.length - 1]?.order || null;
-    const newOrder = generateKeyBetween(lastOrder, null);
+
+    let newOrder: string;
+    if (position === 'top') {
+      const firstOrder = sortedItems[0]?.order || null;
+      newOrder = generateKeyBetween(null, firstOrder);
+    } else {
+      const lastOrder = sortedItems[sortedItems.length - 1]?.order || null;
+      newOrder = generateKeyBetween(lastOrder, null);
+    }
 
     const newItem = {
       id: Date.now().toString(),
@@ -142,6 +150,10 @@ export default function Home() {
 
     // Sync to Supabase
     await supabase.from("items").insert([newItem]);
+
+    // Show success indicator
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 2000);
   };
 
   const handleEditStart = (item: Item) => {
@@ -225,12 +237,28 @@ export default function Home() {
           </div>
         </div>
 
-        <button
-          onClick={addItem}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          Add Item
-        </button>
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <div className="flex gap-2 w-full sm:w-auto">
+            <button
+              onClick={() => addItem('top')}
+              className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Add to Top
+            </button>
+            <button
+              onClick={() => addItem('bottom')}
+              className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Add to Bottom
+            </button>
+          </div>
+          {showSuccess && (
+            <div className="px-3 py-2 bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700 text-green-800 dark:text-green-300 text-sm rounded-lg shadow-lg animate-fade-in flex items-center gap-2">
+              <span>✓</span>
+              <span>Item added successfully!</span>
+            </div>
+          )}
+        </div>
 
         <div className="flex flex-col gap-2">
           {sortedItems.map((item) => (
