@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { generateKeyBetween } from "fractional-indexing";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Item } from "./db";
+import { supabase } from "@/lib/supabase";
 
 export default function Home() {
   // Use useLiveQuery for realtime data fetching
@@ -12,21 +13,72 @@ export default function Home() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
 
-  // Initialize with default items if database is empty
+  // Initialize with default items if database is empty, and sync from Supabase
   useEffect(() => {
     const initializeItems = async () => {
-      const count = await db.items.count();
-      if (count === 0) {
-        const defaultItems = [
-          { id: "1", text: "Task 1", order: generateKeyBetween(null, null) },
-          { id: "2", text: "Task 2", order: generateKeyBetween(generateKeyBetween(null, null), null) },
-          { id: "3", text: "Task 3", order: generateKeyBetween(generateKeyBetween(generateKeyBetween(null, null), null), null) },
-        ];
-        await db.items.bulkAdd(defaultItems);
+      // Fetch items from Supabase
+      const { data: supabaseItems, error } = await supabase
+        .from("items")
+        .select("*")
+        .order("order", { ascending: true });
+
+      if (error) {
+        console.error("Error fetching from Supabase:", error);
+        return;
+      }
+
+      if (supabaseItems && supabaseItems.length > 0) {
+        // Sync Supabase items to IndexedDB
+        await db.items.clear();
+        await db.items.bulkAdd(supabaseItems.map(item => ({
+          id: item.id,
+          text: item.text,
+          order: item.order
+        })));
+      } else {
+        // Initialize with default items if both are empty
+        const localCount = await db.items.count();
+        if (localCount === 0) {
+          const defaultItems = [
+            { id: "1", text: "Task 1", order: generateKeyBetween(null, null) },
+            { id: "2", text: "Task 2", order: generateKeyBetween(generateKeyBetween(null, null), null) },
+            { id: "3", text: "Task 3", order: generateKeyBetween(generateKeyBetween(generateKeyBetween(null, null), null), null) },
+          ];
+          await db.items.bulkAdd(defaultItems);
+          // Also add to Supabase
+          await supabase.from("items").insert(defaultItems);
+        }
       }
     };
 
     initializeItems();
+
+    // Setup realtime subscription
+    const channel = supabase
+      .channel("items-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "items" },
+        async (payload) => {
+          console.log("Change received!", payload);
+
+          if (payload.eventType === "INSERT") {
+            const newItem = payload.new as { id: string; text: string; order: string };
+            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order });
+          } else if (payload.eventType === "UPDATE") {
+            const updatedItem = payload.new as { id: string; text: string; order: string };
+            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order });
+          } else if (payload.eventType === "DELETE") {
+            const oldItem = payload.old as { id: string };
+            await db.items.delete(oldItem.id);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const handleDragStart = (item: Item) => {
@@ -58,8 +110,14 @@ export default function Home() {
       newOrder = generateKeyBetween(prevItem?.order || null, targetItem.order);
     }
 
-    // Update directly in IndexedDB
+    // Update in IndexedDB
     await db.items.update(draggedItem.id, { order: newOrder });
+
+    // Sync to Supabase
+    await supabase
+      .from("items")
+      .update({ order: newOrder })
+      .eq("id", draggedItem.id);
 
     setDraggedItem(null);
   };
@@ -71,12 +129,17 @@ export default function Home() {
     const lastOrder = sortedItems[sortedItems.length - 1]?.order || null;
     const newOrder = generateKeyBetween(lastOrder, null);
 
-    // Add directly to IndexedDB
-    await db.items.add({
+    const newItem = {
       id: Date.now().toString(),
       text: `Task ${items.length + 1}`,
       order: newOrder,
-    });
+    };
+
+    // Add to IndexedDB
+    await db.items.add(newItem);
+
+    // Sync to Supabase
+    await supabase.from("items").insert([newItem]);
   };
 
   const handleEditStart = (item: Item) => {
@@ -86,7 +149,14 @@ export default function Home() {
 
   const handleEditSave = async (itemId: string) => {
     if (editText.trim()) {
+      // Update in IndexedDB
       await db.items.update(itemId, { text: editText.trim() });
+
+      // Sync to Supabase
+      await supabase
+        .from("items")
+        .update({ text: editText.trim() })
+        .eq("id", itemId);
     }
     setEditingId(null);
     setEditText("");
@@ -107,7 +177,12 @@ export default function Home() {
 
   const handleDelete = async (itemId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+
+    // Delete from IndexedDB
     await db.items.delete(itemId);
+
+    // Sync to Supabase
+    await supabase.from("items").delete().eq("id", itemId);
   };
 
   const sortedItems = [...items].sort((a, b) =>

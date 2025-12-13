@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.87.1",
     "dexie": "^4.2.1",
     "dexie-react-hooks": "^4.2.0",
     "fractional-indexing": "^3.2.0",
