@@ -1,0 +1,12 @@
+{
+    "inputs": [],
+    "servers": {
+        "supabase": {
+            "type": "http",
+            "url": "https://mcp.supabase.com/mcp",
+            "headers": {
+                "Authorization": "Bearer sbp_9a7e8203cb44fd1ea965cf2e72ebf0068669539d"
+            }
+        }
+    }
+}
