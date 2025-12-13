@@ -199,6 +199,15 @@ export default function Home() {
           <p className="text-zinc-600 dark:text-zinc-400">
             Drag items to reorder them. Click on a task name to edit it.
           </p>
+          <div className="flex items-center gap-2 px-3 py-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+            <span className="flex h-2 w-2 relative">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+            </span>
+            <span className="text-sm text-green-700 dark:text-green-300 font-medium">
+              Realtime sync enabled • Open in multiple tabs to see live updates
+            </span>
+          </div>
         </div>
 
         <button
