@@ -7,6 +7,7 @@ import { db, type Item } from "./db";
 import { supabase } from "@/lib/supabase";
 import { useAutoRefresh } from "./hooks/useAutoRefresh";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { CommentSection } from "./components/CommentSection";
 
 export default function Home() {
   // Check for new version
@@ -14,6 +15,7 @@ export default function Home() {
 
   // Use useLiveQuery for realtime data fetching
   const items = useLiveQuery(() => db.items.toArray()) ?? [];
+  const allComments = useLiveQuery(() => db.comments.toArray()) ?? [];
   const [draggedItem, setDraggedItem] = useState<Item | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -21,6 +23,7 @@ export default function Home() {
   const [showSuccess, setShowSuccess] = useState(false);
   const [newItemText, setNewItemText] = useState("");
   const [addingPosition, setAddingPosition] = useState<'top' | 'bottom' | null>(null);
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
 
   // Initialize with default items if database is empty, and sync from Supabase
   useEffect(() => {
@@ -60,18 +63,39 @@ export default function Home() {
           await supabase.from("items").insert(defaultItems);
         }
       }
+
+      // Fetch comments from Supabase
+      const { data: supabaseComments, error: commentsError } = await supabase
+        .from("comments")
+        .select("*")
+        .order("order", { ascending: true });
+
+      if (commentsError) {
+        console.error("Error fetching comments from Supabase:", commentsError);
+      } else if (supabaseComments && supabaseComments.length > 0) {
+        // Sync Supabase comments to IndexedDB
+        await db.comments.clear();
+        await db.comments.bulkAdd(supabaseComments.map(comment => ({
+          id: comment.id,
+          itemId: comment.item_id,
+          text: comment.text,
+          order: comment.order,
+          author: comment.author,
+          createdAt: comment.created_at
+        })));
+      }
     };
 
     initializeItems();
 
-    // Setup realtime subscription
-    const channel = supabase
+    // Setup realtime subscription for items
+    const itemsChannel = supabase
       .channel("items-changes")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "items" },
         async (payload) => {
-          console.log("Change received!", payload);
+          console.log("Items change received!", payload);
 
           if (payload.eventType === "INSERT") {
             const newItem = payload.new as { id: string; text: string; order: string; updatedby?: string; completed?: boolean };
@@ -87,8 +111,45 @@ export default function Home() {
       )
       .subscribe();
 
+    // Setup realtime subscription for comments
+    const commentsChannel = supabase
+      .channel("comments-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "comments" },
+        async (payload) => {
+          console.log("Comments change received!", payload);
+
+          if (payload.eventType === "INSERT") {
+            const newComment = payload.new as { id: string; item_id: string; text: string; order: string; author?: string; created_at: string };
+            await db.comments.put({
+              id: newComment.id,
+              itemId: newComment.item_id,
+              text: newComment.text,
+              order: newComment.order,
+              author: newComment.author,
+              createdAt: newComment.created_at
+            });
+          } else if (payload.eventType === "UPDATE") {
+            const updatedComment = payload.new as { id: string; item_id: string; text: string; order: string; author?: string; created_at: string };
+            await db.comments.update(updatedComment.id, {
+              itemId: updatedComment.item_id,
+              text: updatedComment.text,
+              order: updatedComment.order,
+              author: updatedComment.author,
+              createdAt: updatedComment.created_at
+            });
+          } else if (payload.eventType === "DELETE") {
+            const oldComment = payload.old as { id: string };
+            await db.comments.delete(oldComment.id);
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(itemsChannel);
+      supabase.removeChannel(commentsChannel);
     };
   }, []);
 
@@ -343,62 +404,93 @@ export default function Home() {
 
         <div className="flex flex-col gap-2">
           {sortedItems.map((item) => (
-            <div
-              key={item.id}
-              draggable={editingId !== item.id}
-              onDragStart={() => handleDragStart(item)}
-              onDragOver={handleDragOver}
-              onDrop={() => handleDrop(item)}
-              className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
-            >
-              <div className="flex-1 flex items-center gap-4 min-w-0">
-                <input
-                  type="checkbox"
-                  checked={item.completed || false}
-                  onChange={() => handleToggleComplete(item.id, item.completed || false)}
-                  className="w-5 h-5 cursor-pointer rounded border-zinc-300 dark:border-zinc-600 text-blue-600 focus:ring-2 focus:ring-blue-500"
-                  title={item.completed ? "Mark as incomplete" : "Mark as complete"}
-                />
-                {editingId === item.id ? (
+            <div key={item.id} className="flex flex-col">
+              <div
+                draggable={editingId !== item.id}
+                onDragStart={() => handleDragStart(item)}
+                onDragOver={handleDragOver}
+                onDrop={() => handleDrop(item)}
+                className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+              >
+                <div className="flex-1 flex items-center gap-4 min-w-0">
                   <input
-                    type="text"
-                    value={editText}
-                    onChange={(e) => setEditText(e.target.value)}
-                    onBlur={() => handleEditSave(item.id)}
-                    onKeyDown={(e) => handleKeyDown(e, item.id)}
-                    autoFocus
-                    className="flex-1 bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 px-2 py-1 rounded border-2 border-blue-500 focus:outline-none"
+                    type="checkbox"
+                    checked={item.completed || false}
+                    onChange={() => handleToggleComplete(item.id, item.completed || false)}
+                    className="w-5 h-5 cursor-pointer rounded border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 appearance-none checked:bg-blue-600 checked:border-blue-600 checked:dark:bg-blue-600 checked:dark:border-blue-600 focus:ring-2 focus:ring-blue-500 relative checked:after:content-['✓'] checked:after:absolute checked:after:left-1/2 checked:after:top-1/2 checked:after:-translate-x-1/2 checked:after:-translate-y-1/2 checked:after:text-white checked:after:text-sm checked:after:font-bold"
+                    title={item.completed ? "Mark as incomplete" : "Mark as complete"}
                   />
-                ) : (
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    <span
-                      className={`text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block ${item.completed ? "line-through opacity-60" : ""
-                        }`}
-                      onClick={() => handleEditStart(item)}
-                      title={item.text}
+                  {editingId === item.id ? (
+                    <input
+                      type="text"
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      onBlur={() => handleEditSave(item.id)}
+                      onKeyDown={(e) => handleKeyDown(e, item.id)}
+                      autoFocus
+                      className="flex-1 bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 px-2 py-1 rounded border-2 border-blue-500 focus:outline-none"
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-1 min-w-0 flex-1">
+                      <span
+                        className={`text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block ${item.completed ? "line-through opacity-60" : ""
+                          }`}
+                        onClick={() => handleEditStart(item)}
+                        title={item.text}
+                      >
+                        {item.text}
+                      </span>
+                      {item.updatedby && (
+                        <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate" title={`Updated by ${item.updatedby}`}>
+                          Updated by {item.updatedby}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                    {item.order}
+                  </span>
+                  <button
+                    onClick={() => setExpandedItemId(expandedItemId === item.id ? null : item.id)}
+                    className="px-2 py-1 text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-colors cursor-pointer relative"
+                    title="Toggle comments"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     >
-                      {item.text}
-                    </span>
-                    {item.updatedby && (
-                      <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate" title={`Updated by ${item.updatedby}`}>
-                        Updated by {item.updatedby}
+                      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                    </svg>
+                    {allComments.filter(c => c.itemId === item.id).length > 0 && (
+                      <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-semibold rounded-full min-w-4 h-4 flex items-center justify-center px-1">
+                        {allComments.filter(c => c.itemId === item.id).length}
                       </span>
                     )}
-                  </div>
-                )}
+                  </button>
+
+                  <button
+                    onClick={(e) => handleDelete(item.id, e)}
+                    className="pr-2 py-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors cursor-pointer"
+                    title="Delete task"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-                  {item.order}
-                </span>
-                <button
-                  onClick={(e) => handleDelete(item.id, e)}
-                  className="px-2 py-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
-                  title="Delete task"
-                >
-                  ✕
-                </button>
-              </div>
+              {expandedItemId === item.id && (
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-b-lg border-t border-zinc-200 dark:border-zinc-700 pb-4">
+                  <CommentSection itemId={item.id} username={username} />
+                </div>
+              )}
             </div>
           ))}
         </div>

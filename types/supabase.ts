@@ -14,6 +14,41 @@ export type Database = {
   }
   public: {
     Tables: {
+      comments: {
+        Row: {
+          author: string | null
+          created_at: string
+          id: string
+          item_id: string
+          order: string
+          text: string
+        }
+        Insert: {
+          author?: string | null
+          created_at?: string
+          id: string
+          item_id: string
+          order: string
+          text: string
+        }
+        Update: {
+          author?: string | null
+          created_at?: string
+          id?: string
+          item_id?: string
+          order?: string
+          text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comments_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       items: {
         Row: {
           completed: boolean
