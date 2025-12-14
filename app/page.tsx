@@ -143,6 +143,7 @@ export default function Home() {
       id: Date.now().toString(),
       text: `Task ${items.length + 1}`,
       order: newOrder,
+      updatedby: username || "Anonymous",
     };
 
     // Add to IndexedDB
