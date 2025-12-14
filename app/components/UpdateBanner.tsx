@@ -34,7 +34,7 @@ export function UpdateBanner({ show }: UpdateBannerProps) {
                 </div>
                 <button
                     onClick={handleRefresh}
-                    className="bg-white text-blue-600 px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-50 transition-colors flex-shrink-0"
+                    className="bg-white text-blue-600 px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-50 transition-colors flex-shrink-0 cursor-pointer"
                 >
                     Refresh Now
                 </button>

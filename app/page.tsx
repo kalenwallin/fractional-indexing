@@ -381,13 +381,13 @@ export default function Home() {
               <div className="flex gap-2 w-full sm:w-auto">
                 <button
                   onClick={() => startAddItem('top')}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
                 >
                   Add to Top
                 </button>
                 <button
                   onClick={() => startAddItem('bottom')}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
                 >
                   Add to Bottom
                 </button>
