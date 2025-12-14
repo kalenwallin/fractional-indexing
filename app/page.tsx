@@ -38,16 +38,17 @@ export default function Home() {
           id: item.id,
           text: item.text,
           order: item.order,
-          updatedby: item.updatedby
+          updatedby: item.updatedby,
+          completed: item.completed || false
         })));
       } else {
         // Initialize with default items if both are empty
         const localCount = await db.items.count();
         if (localCount === 0) {
           const defaultItems = [
-            { id: "1", text: "Task 1", order: generateKeyBetween(null, null) },
-            { id: "2", text: "Task 2", order: generateKeyBetween(generateKeyBetween(null, null), null) },
-            { id: "3", text: "Task 3", order: generateKeyBetween(generateKeyBetween(generateKeyBetween(null, null), null), null) },
+            { id: "1", text: "Task 1", order: generateKeyBetween(null, null), completed: false },
+            { id: "2", text: "Task 2", order: generateKeyBetween(generateKeyBetween(null, null), null), completed: false },
+            { id: "3", text: "Task 3", order: generateKeyBetween(generateKeyBetween(generateKeyBetween(null, null), null), null), completed: false },
           ];
           await db.items.bulkAdd(defaultItems);
           // Also add to Supabase
@@ -68,11 +69,11 @@ export default function Home() {
           console.log("Change received!", payload);
 
           if (payload.eventType === "INSERT") {
-            const newItem = payload.new as { id: string; text: string; order: string; updatedby?: string };
-            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, updatedby: newItem.updatedby });
+            const newItem = payload.new as { id: string; text: string; order: string; updatedby?: string; completed?: boolean };
+            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, updatedby: newItem.updatedby, completed: newItem.completed || false });
           } else if (payload.eventType === "UPDATE") {
-            const updatedItem = payload.new as { id: string; text: string; order: string; updatedby?: string };
-            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, updatedby: updatedItem.updatedby });
+            const updatedItem = payload.new as { id: string; text: string; order: string; updatedby?: string; completed?: boolean };
+            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, updatedby: updatedItem.updatedby, completed: updatedItem.completed });
           } else if (payload.eventType === "DELETE") {
             const oldItem = payload.old as { id: string };
             await db.items.delete(oldItem.id);
@@ -158,6 +159,7 @@ export default function Home() {
       text: newItemText.trim(),
       order: newOrder,
       updatedby: username || "Anonymous",
+      completed: false,
     };
 
     // Add to IndexedDB
@@ -224,6 +226,19 @@ export default function Home() {
 
     // Sync to Supabase
     await supabase.from("items").delete().eq("id", itemId);
+  };
+
+  const handleToggleComplete = async (itemId: string, currentCompleted: boolean) => {
+    const newCompleted = !currentCompleted;
+
+    // Update in IndexedDB
+    await db.items.update(itemId, { completed: newCompleted });
+
+    // Sync to Supabase
+    await supabase
+      .from("items")
+      .update({ completed: newCompleted, updatedby: username || "Anonymous" })
+      .eq("id", itemId);
   };
 
   const sortedItems = [...items].sort((a, b) =>
@@ -332,6 +347,13 @@ export default function Home() {
               className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
             >
               <div className="flex-1 flex items-center gap-4 min-w-0">
+                <input
+                  type="checkbox"
+                  checked={item.completed || false}
+                  onChange={() => handleToggleComplete(item.id, item.completed || false)}
+                  className="w-5 h-5 cursor-pointer rounded border-zinc-300 dark:border-zinc-600 text-blue-600 focus:ring-2 focus:ring-blue-500"
+                  title={item.completed ? "Mark as incomplete" : "Mark as complete"}
+                />
                 {editingId === item.id ? (
                   <input
                     type="text"
@@ -345,7 +367,9 @@ export default function Home() {
                 ) : (
                   <div className="flex flex-col gap-1 min-w-0 flex-1">
                     <span
-                      className="text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block"
+                      className={`text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block ${
+                        item.completed ? "line-through opacity-60" : ""
+                      }`}
                       onClick={() => handleEditStart(item)}
                       title={item.text}
                     >
