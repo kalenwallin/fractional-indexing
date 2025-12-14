@@ -14,6 +14,8 @@ export default function Home() {
   const [editText, setEditText] = useState("");
   const [username, setUsername] = useState("");
   const [showSuccess, setShowSuccess] = useState(false);
+  const [newItemText, setNewItemText] = useState("");
+  const [addingPosition, setAddingPosition] = useState<'top' | 'bottom' | null>(null);
 
   // Initialize with default items if database is empty, and sync from Supabase
   useEffect(() => {
@@ -125,13 +127,25 @@ export default function Home() {
     setDraggedItem(null);
   };
 
-  const addItem = async (position: 'top' | 'bottom' = 'bottom') => {
+  const startAddItem = (position: 'top' | 'bottom') => {
+    setAddingPosition(position);
+    setNewItemText("");
+  };
+
+  const cancelAddItem = () => {
+    setAddingPosition(null);
+    setNewItemText("");
+  };
+
+  const confirmAddItem = async () => {
+    if (!newItemText.trim() || !addingPosition) return;
+
     const sortedItems = [...items].sort((a, b) =>
       a.order < b.order ? -1 : a.order > b.order ? 1 : 0
     );
 
     let newOrder: string;
-    if (position === 'top') {
+    if (addingPosition === 'top') {
       const firstOrder = sortedItems[0]?.order || null;
       newOrder = generateKeyBetween(null, firstOrder);
     } else {
@@ -141,7 +155,7 @@ export default function Home() {
 
     const newItem = {
       id: Date.now().toString(),
-      text: `Task ${items.length + 1}`,
+      text: newItemText.trim(),
       order: newOrder,
       updatedby: username || "Anonymous",
     };
@@ -152,9 +166,21 @@ export default function Home() {
     // Sync to Supabase
     await supabase.from("items").insert([newItem]);
 
+    // Reset state
+    setAddingPosition(null);
+    setNewItemText("");
+
     // Show success indicator
     setShowSuccess(true);
     setTimeout(() => setShowSuccess(false), 2000);
+  };
+
+  const handleNewItemKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      confirmAddItem();
+    } else if (e.key === "Escape") {
+      cancelAddItem();
+    }
   };
 
   const handleEditStart = (item: Item) => {
@@ -238,25 +264,59 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          <div className="flex gap-2 w-full sm:w-auto">
-            <button
-              onClick={() => addItem('top')}
-              className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Add to Top
-            </button>
-            <button
-              onClick={() => addItem('bottom')}
-              className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Add to Bottom
-            </button>
-          </div>
-          {showSuccess && (
-            <div className="px-3 py-2 bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700 text-green-800 dark:text-green-300 text-sm rounded-lg shadow-lg animate-fade-in flex items-center gap-2">
-              <span>✓</span>
-              <span>Item added successfully!</span>
+        <div className="flex flex-col gap-3">
+          {addingPosition ? (
+            <div className="flex flex-col gap-2 p-4 bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-300 dark:border-blue-700 rounded-lg">
+              <label className="text-sm font-medium text-blue-900 dark:text-blue-300">
+                {addingPosition === 'top' ? 'Add to Top' : 'Add to Bottom'}
+              </label>
+              <input
+                type="text"
+                value={newItemText}
+                onChange={(e) => setNewItemText(e.target.value)}
+                onKeyDown={handleNewItemKeyDown}
+                placeholder="Enter item name..."
+                autoFocus
+                className="px-3 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={confirmAddItem}
+                  disabled={!newItemText.trim()}
+                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:bg-zinc-400 disabled:cursor-not-allowed"
+                >
+                  Add Item
+                </button>
+                <button
+                  onClick={cancelAddItem}
+                  className="flex-1 px-4 py-2 bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 rounded-lg hover:bg-zinc-300 dark:hover:bg-zinc-600 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+              <div className="flex gap-2 w-full sm:w-auto">
+                <button
+                  onClick={() => startAddItem('top')}
+                  className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Add to Top
+                </button>
+                <button
+                  onClick={() => startAddItem('bottom')}
+                  className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Add to Bottom
+                </button>
+              </div>
+              {showSuccess && (
+                <div className="px-3 py-2 bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700 text-green-800 dark:text-green-300 text-sm rounded-lg shadow-lg animate-fade-in flex items-center gap-2">
+                  <span>✓</span>
+                  <span>Item added successfully!</span>
+                </div>
+              )}
             </div>
           )}
         </div>
