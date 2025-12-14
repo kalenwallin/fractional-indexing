@@ -6,10 +6,11 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Item } from "./db";
 import { supabase } from "@/lib/supabase";
 import { useAutoRefresh } from "./hooks/useAutoRefresh";
+import { UpdateBanner } from "./components/UpdateBanner";
 
 export default function Home() {
-  // Auto-refresh when new version is deployed
-  useAutoRefresh(60000); // Check every 60 seconds
+  // Check for new version
+  const newVersionAvailable = useAutoRefresh(60000); // Check every 60 seconds
   
   // Use useLiveQuery for realtime data fetching
   const items = useLiveQuery(() => db.items.toArray()) ?? [];
@@ -406,6 +407,7 @@ export default function Home() {
           Test message to see if auto refresh works.
         </footer>
       </main>
+      <UpdateBanner show={newVersionAvailable} />
     </div>
   );
 }

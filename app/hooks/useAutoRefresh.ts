@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface BuildInfo {
   buildId: string;
@@ -10,6 +10,7 @@ interface BuildInfo {
 export function useAutoRefresh(checkInterval = 60000) {
   const currentBuildIdRef = useRef<string | null>(null);
   const isInitializedRef = useRef(false);
+  const [newVersionAvailable, setNewVersionAvailable] = useState(false);
 
   useEffect(() => {
     const checkForUpdates = async () => {
@@ -31,8 +32,8 @@ export function useAutoRefresh(checkInterval = 60000) {
         
         // Check if build ID has changed
         if (currentBuildIdRef.current && data.buildId !== currentBuildIdRef.current) {
-          console.log("New version detected, refreshing...");
-          window.location.reload();
+          console.log("New version detected");
+          setNewVersionAvailable(true);
         }
       } catch (error) {
         console.error("Failed to check for updates:", error);
@@ -59,4 +60,6 @@ export function useAutoRefresh(checkInterval = 60000) {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [checkInterval]);
+
+  return newVersionAvailable;
 }
