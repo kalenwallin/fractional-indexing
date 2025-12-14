@@ -11,7 +11,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 export default function Home() {
   // Check for new version
   const newVersionAvailable = useAutoRefresh(60000); // Check every 60 seconds
-  
+
   // Use useLiveQuery for realtime data fetching
   const items = useLiveQuery(() => db.items.toArray()) ?? [];
   const [draggedItem, setDraggedItem] = useState<Item | null>(null);
@@ -404,7 +404,6 @@ export default function Home() {
         </div>
         <footer className="text-center text-sm text-zinc-500 dark:text-zinc-400">
           Made by <a href="https://kalenwallin.com" target="_blank" rel="noopener noreferrer" className="hover:text-zinc-700 dark:hover:text-zinc-200 underline">Kalen Wallin</a>
-          Test message to see if auto refresh works.
         </footer>
       </main>
       <UpdateBanner show={newVersionAvailable} />
