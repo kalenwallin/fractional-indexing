@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       items: {
         Row: {
+          completed: boolean
           created_at: string
           id: string
           order: string
@@ -24,6 +25,7 @@ export type Database = {
           updatedby: string | null
         }
         Insert: {
+          completed?: boolean
           created_at?: string
           id: string
           order: string
@@ -32,6 +34,7 @@ export type Database = {
           updatedby?: string | null
         }
         Update: {
+          completed?: boolean
           created_at?: string
           id?: string
           order?: string

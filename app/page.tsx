@@ -367,9 +367,8 @@ export default function Home() {
                 ) : (
                   <div className="flex flex-col gap-1 min-w-0 flex-1">
                     <span
-                      className={`text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block ${
-                        item.completed ? "line-through opacity-60" : ""
-                      }`}
+                      className={`text-zinc-900 dark:text-zinc-50 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate block ${item.completed ? "line-through opacity-60" : ""
+                        }`}
                       onClick={() => handleEditStart(item)}
                       title={item.text}
                     >
