@@ -4,6 +4,7 @@ export interface Item {
   id: string;
   text: string;
   order: string;
+  author?: string | null;
   updatedby?: string | null;
   completed?: boolean;
 }
@@ -14,6 +15,7 @@ export interface Comment {
   text: string;
   order: string;
   author?: string | null;
+  updatedby?: string | null;
   createdAt: string;
 }
 

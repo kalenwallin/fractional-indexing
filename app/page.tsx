@@ -46,6 +46,7 @@ export default function Home() {
           id: item.id,
           text: item.text,
           order: item.order,
+          author: item.author,
           updatedby: item.updatedby,
           completed: item.completed || false
         })));
@@ -98,11 +99,11 @@ export default function Home() {
           console.log("Items change received!", payload);
 
           if (payload.eventType === "INSERT") {
-            const newItem = payload.new as { id: string; text: string; order: string; updatedby?: string; completed?: boolean };
-            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, updatedby: newItem.updatedby, completed: newItem.completed || false });
+            const newItem = payload.new as { id: string; text: string; order: string; author?: string; updatedby?: string; completed?: boolean };
+            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, author: newItem.author, updatedby: newItem.updatedby, completed: newItem.completed || false });
           } else if (payload.eventType === "UPDATE") {
-            const updatedItem = payload.new as { id: string; text: string; order: string; updatedby?: string; completed?: boolean };
-            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, updatedby: updatedItem.updatedby, completed: updatedItem.completed });
+            const updatedItem = payload.new as { id: string; text: string; order: string; author?: string; updatedby?: string; completed?: boolean };
+            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, author: updatedItem.author, updatedby: updatedItem.updatedby, completed: updatedItem.completed });
           } else if (payload.eventType === "DELETE") {
             const oldItem = payload.old as { id: string };
             await db.items.delete(oldItem.id);
@@ -224,6 +225,7 @@ export default function Home() {
       id: Date.now().toString(),
       text: newItemText.trim(),
       order: newOrder,
+      author: username || "Anonymous",
       updatedby: username || "Anonymous",
       completed: false,
     };
@@ -440,11 +442,19 @@ export default function Home() {
                       >
                         {item.text}
                       </span>
-                      {item.updatedby && (
-                        <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate" title={`Updated by ${item.updatedby}`}>
-                          Updated by {item.updatedby}
-                        </span>
-                      )}
+                      <div className="flex gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        {item.author && (
+                          <span className="truncate" title={`${item.author}`}>
+                            {item.author}
+                          </span>
+                        )}
+                        <span>•</span>
+                        {item.updatedby && (
+                          <span className="truncate" title={`Updated by ${item.updatedby}`}>
+                            Updated by {item.updatedby}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

@@ -54,12 +54,12 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
         }
 
         // Update in IndexedDB
-        await db.comments.update(draggedComment.id, { order: newOrder });
+        await db.comments.update(draggedComment.id, { order: newOrder, updatedby: username });
 
         // Sync to Supabase
         await supabase
             .from("comments")
-            .update({ order: newOrder })
+            .update({ order: newOrder, updatedby: username })
             .eq("id", draggedComment.id);
 
         setDraggedComment(null);
@@ -106,12 +106,12 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
     const handleEditSave = async (commentId: string) => {
         if (editText.trim()) {
             // Update in IndexedDB
-            await db.comments.update(commentId, { text: editText.trim() });
+            await db.comments.update(commentId, { text: editText.trim(), updatedby: username });
 
             // Sync to Supabase
             await supabase
                 .from("comments")
-                .update({ text: editText.trim() })
+                .update({ text: editText.trim(), updatedby: username })
                 .eq("id", commentId);
         }
         setEditingId(null);
@@ -230,6 +230,12 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
                                         </p>
                                         <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                                             <span>{comment.author}</span>
+                                            {comment.updatedby !== undefined && (
+                                                <>
+                                                    <span>•</span>
+                                                    <span>Updated by {comment.updatedby || "Anonymous"}</span>
+                                                </>
+                                            )}
                                             <span>•</span>
                                             <span className="font-mono">{comment.order}</span>
                                         </div>

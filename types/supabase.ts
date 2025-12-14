@@ -22,6 +22,7 @@ export type Database = {
           item_id: string
           order: string
           text: string
+          updatedby: string | null
         }
         Insert: {
           author?: string | null
@@ -30,6 +31,7 @@ export type Database = {
           item_id: string
           order: string
           text: string
+          updatedby?: string | null
         }
         Update: {
           author?: string | null
@@ -38,6 +40,7 @@ export type Database = {
           item_id?: string
           order?: string
           text?: string
+          updatedby?: string | null
         }
         Relationships: [
           {
@@ -46,11 +49,12 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "items"
             referencedColumns: ["id"]
-          }
+          },
         ]
       }
       items: {
         Row: {
+          author: string | null
           completed: boolean
           created_at: string
           id: string
@@ -60,6 +64,7 @@ export type Database = {
           updatedby: string | null
         }
         Insert: {
+          author?: string | null
           completed?: boolean
           created_at?: string
           id: string
@@ -69,6 +74,7 @@ export type Database = {
           updatedby?: string | null
         }
         Update: {
+          author?: string | null
           completed?: boolean
           created_at?: string
           id?: string
