@@ -5,8 +5,12 @@ import { generateKeyBetween } from "fractional-indexing";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Item } from "./db";
 import { supabase } from "@/lib/supabase";
+import { useAutoRefresh } from "./hooks/useAutoRefresh";
 
 export default function Home() {
+  // Auto-refresh when new version is deployed
+  useAutoRefresh(60000); // Check every 60 seconds
+  
   // Use useLiveQuery for realtime data fetching
   const items = useLiveQuery(() => db.items.toArray()) ?? [];
   const [draggedItem, setDraggedItem] = useState<Item | null>(null);
