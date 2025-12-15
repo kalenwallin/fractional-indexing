@@ -405,7 +405,7 @@ export default function Home() {
         </div>
 
         <div className="flex flex-col gap-2">
-          {sortedItems.map((item) => (
+          {sortedItems.map((item, index) => (
             <div key={item.id} className="flex flex-col">
               <div
                 draggable={editingId !== item.id}
@@ -415,6 +415,9 @@ export default function Home() {
                 className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
               >
                 <div className="flex-1 flex items-center gap-4 min-w-0">
+                  <span className="text-zinc-500 dark:text-zinc-400 font-semibold text-sm min-w-[1rem] text-center">
+                    {index + 1}.
+                  </span>
                   <input
                     type="checkbox"
                     checked={item.completed || false}
@@ -448,7 +451,9 @@ export default function Home() {
                             {item.author}
                           </span>
                         )}
-                        <span>•</span>
+                        {(item.author && item.updatedby) && (
+                          <span>•</span>
+                        )}
                         {item.updatedby && (
                           <span className="truncate" title={`Updated by ${item.updatedby}`}>
                             Updated by {item.updatedby}
