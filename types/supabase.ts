@@ -58,6 +58,7 @@ export type Database = {
           completed: boolean
           created_at: string
           id: string
+          list_id: string | null
           order: string
           text: string
           updated_at: string
@@ -68,6 +69,7 @@ export type Database = {
           completed?: boolean
           created_at?: string
           id: string
+          list_id?: string | null
           order: string
           text: string
           updated_at?: string
@@ -78,10 +80,46 @@ export type Database = {
           completed?: boolean
           created_at?: string
           id?: string
+          list_id?: string | null
           order?: string
           text?: string
           updated_at?: string
           updatedby?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "items_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lists: {
+        Row: {
+          author: string | null
+          created_at: string | null
+          description: string | null
+          id: string
+          name: string
+          updated_at: string | null
+        }
+        Insert: {
+          author?: string | null
+          created_at?: string | null
+          description?: string | null
+          id: string
+          name: string
+          updated_at?: string | null
+        }
+        Update: {
+          author?: string | null
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+          updated_at?: string | null
         }
         Relationships: []
       }

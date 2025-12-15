@@ -16,6 +16,11 @@ export default function Home() {
   // Use useLiveQuery for realtime data fetching
   const items = useLiveQuery(() => db.items.toArray()) ?? [];
   const allComments = useLiveQuery(() => db.comments.toArray()) ?? [];
+  const lists = useLiveQuery(() => db.lists.toArray()) ?? [];
+  const [selectedListId, setSelectedListId] = useState<string | null>(null);
+  const [creatingList, setCreatingList] = useState(false);
+  const [newListName, setNewListName] = useState("");
+  const [newListDescription, setNewListDescription] = useState("");
   const [draggedItem, setDraggedItem] = useState<Item | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -24,10 +29,33 @@ export default function Home() {
   const [newItemText, setNewItemText] = useState("");
   const [addingPosition, setAddingPosition] = useState<'top' | 'bottom' | null>(null);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const [movingItemId, setMovingItemId] = useState<string | null>(null);
+  const [moveTargetListId, setMoveTargetListId] = useState<string | null>(null);
+  const [movePosition, setMovePosition] = useState<'top' | 'bottom'>('bottom');
 
   // Initialize with default items if database is empty, and sync from Supabase
   useEffect(() => {
     const initializeItems = async () => {
+      // Fetch lists from Supabase
+      const { data: supabaseLists, error: listsError } = await supabase
+        .from("lists")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (listsError) {
+        console.error("Error fetching lists from Supabase:", listsError);
+      } else if (supabaseLists && supabaseLists.length > 0) {
+        await db.lists.clear();
+        await db.lists.bulkAdd(supabaseLists.map(list => ({
+          id: list.id,
+          name: list.name,
+          description: list.description,
+          author: list.author,
+          createdAt: list.created_at,
+          updatedAt: list.updated_at
+        })));
+      }
+
       // Fetch items from Supabase
       const { data: supabaseItems, error } = await supabase
         .from("items")
@@ -48,7 +76,8 @@ export default function Home() {
           order: item.order,
           author: item.author,
           updatedby: item.updatedby,
-          completed: item.completed || false
+          completed: item.completed || false,
+          listId: item.list_id || null
         })));
       } else {
         // Initialize with default items if both are empty
@@ -99,11 +128,11 @@ export default function Home() {
           console.log("Items change received!", payload);
 
           if (payload.eventType === "INSERT") {
-            const newItem = payload.new as { id: string; text: string; order: string; author?: string; updatedby?: string; completed?: boolean };
-            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, author: newItem.author, updatedby: newItem.updatedby, completed: newItem.completed || false });
+            const newItem = payload.new as { id: string; text: string; order: string; author?: string; updatedby?: string; completed?: boolean; list_id?: string | null };
+            await db.items.put({ id: newItem.id, text: newItem.text, order: newItem.order, author: newItem.author, updatedby: newItem.updatedby, completed: newItem.completed || false, listId: newItem.list_id || null });
           } else if (payload.eventType === "UPDATE") {
-            const updatedItem = payload.new as { id: string; text: string; order: string; author?: string; updatedby?: string; completed?: boolean };
-            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, author: updatedItem.author, updatedby: updatedItem.updatedby, completed: updatedItem.completed });
+            const updatedItem = payload.new as { id: string; text: string; order: string; author?: string; updatedby?: string; completed?: boolean; list_id?: string | null };
+            await db.items.update(updatedItem.id, { text: updatedItem.text, order: updatedItem.order, author: updatedItem.author, updatedby: updatedItem.updatedby, completed: updatedItem.completed, listId: updatedItem.list_id });
           } else if (payload.eventType === "DELETE") {
             const oldItem = payload.old as { id: string };
             await db.items.delete(oldItem.id);
@@ -148,9 +177,46 @@ export default function Home() {
       )
       .subscribe();
 
+    // Setup realtime subscription for lists
+    const listsChannel = supabase
+      .channel("lists-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "lists" },
+        async (payload) => {
+          console.log("Lists change received!", payload);
+
+          if (payload.eventType === "INSERT") {
+            const newList = payload.new as { id: string; name: string; description?: string; author?: string; created_at?: string; updated_at?: string };
+            await db.lists.put({
+              id: newList.id,
+              name: newList.name,
+              description: newList.description,
+              author: newList.author,
+              createdAt: newList.created_at,
+              updatedAt: newList.updated_at
+            });
+          } else if (payload.eventType === "UPDATE") {
+            const updatedList = payload.new as { id: string; name: string; description?: string; author?: string; created_at?: string; updated_at?: string };
+            await db.lists.update(updatedList.id, {
+              name: updatedList.name,
+              description: updatedList.description,
+              author: updatedList.author,
+              createdAt: updatedList.created_at,
+              updatedAt: updatedList.updated_at
+            });
+          } else if (payload.eventType === "DELETE") {
+            const oldList = payload.old as { id: string };
+            await db.lists.delete(oldList.id);
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       supabase.removeChannel(itemsChannel);
       supabase.removeChannel(commentsChannel);
+      supabase.removeChannel(listsChannel);
     };
   }, []);
 
@@ -165,7 +231,15 @@ export default function Home() {
   const handleDrop = async (targetItem: Item) => {
     if (!draggedItem || draggedItem.id === targetItem.id) return;
 
-    const sortedItems = [...items].sort((a, b) =>
+    // Filter items to only include those in the current list context
+    const listItems = items.filter(item => {
+      if (selectedListId === null) {
+        return !item.listId;
+      }
+      return item.listId === selectedListId;
+    });
+
+    const sortedItems = [...listItems].sort((a, b) =>
       a.order < b.order ? -1 : a.order > b.order ? 1 : 0
     );
     const draggedIndex = sortedItems.findIndex((item) => item.id === draggedItem.id);
@@ -205,10 +279,58 @@ export default function Home() {
     setNewItemText("");
   };
 
+  const handleCreateList = async () => {
+    if (!newListName.trim()) return;
+
+    const timestamp = new Date().toISOString();
+    const newList = {
+      id: Date.now().toString(),
+      name: newListName.trim(),
+      description: newListDescription.trim() || null,
+      author: username || "Anonymous",
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    // Add to IndexedDB first (for immediate local update)
+    await db.lists.add(newList);
+
+    // Sync to Supabase (with snake_case field names)
+    const { error } = await supabase.from("lists").insert([{
+      id: newList.id,
+      name: newList.name,
+      description: newList.description,
+      author: newList.author,
+      created_at: newList.createdAt,
+      updated_at: newList.updatedAt,
+    }]);
+
+    if (error) {
+      console.error("Error creating list:", error);
+    }
+
+    // Reset state
+    setCreatingList(false);
+    setNewListName("");
+    setNewListDescription("");
+    setSelectedListId(newList.id);
+
+    // Show success indicator
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 2000);
+  };
+
+  const cancelCreateList = () => {
+    setCreatingList(false);
+    setNewListName("");
+    setNewListDescription("");
+  };
+
   const confirmAddItem = async () => {
     if (!newItemText.trim() || !addingPosition) return;
 
-    const sortedItems = [...items].sort((a, b) =>
+    const filteredItems = items.filter(item => item.listId === selectedListId);
+    const sortedItems = [...filteredItems].sort((a, b) =>
       a.order < b.order ? -1 : a.order > b.order ? 1 : 0
     );
 
@@ -228,13 +350,26 @@ export default function Home() {
       author: username || "Anonymous",
       updatedby: username || "Anonymous",
       completed: false,
+      listId: selectedListId,
     };
 
     // Add to IndexedDB
     await db.items.add(newItem);
 
-    // Sync to Supabase
-    await supabase.from("items").insert([newItem]);
+    // Sync to Supabase (convert to snake_case field names)
+    const { error } = await supabase.from("items").insert([{
+      id: newItem.id,
+      text: newItem.text,
+      order: newItem.order,
+      author: newItem.author,
+      updatedby: newItem.updatedby,
+      completed: newItem.completed,
+      list_id: newItem.listId,
+    }]);
+
+    if (error) {
+      console.error("Error inserting item to Supabase:", error);
+    }
 
     // Reset state
     setAddingPosition(null);
@@ -309,7 +444,70 @@ export default function Home() {
       .eq("id", itemId);
   };
 
-  const sortedItems = [...items].sort((a, b) =>
+  const startMoveItem = (itemId: string) => {
+    setMovingItemId(itemId);
+    setMoveTargetListId(null);
+    setMovePosition('bottom');
+  };
+
+  const cancelMoveItem = () => {
+    setMovingItemId(null);
+    setMoveTargetListId(null);
+    setMovePosition('bottom');
+  };
+
+  const confirmMoveItem = async () => {
+    if (!movingItemId) return;
+
+    // Get items in the target list
+    const targetItems = items.filter(item => item.listId === moveTargetListId);
+    const sortedTargetItems = [...targetItems].sort((a, b) =>
+      a.order < b.order ? -1 : a.order > b.order ? 1 : 0
+    );
+
+    let newOrder: string;
+    if (movePosition === 'top') {
+      const firstOrder = sortedTargetItems[0]?.order || null;
+      newOrder = generateKeyBetween(null, firstOrder);
+    } else {
+      const lastOrder = sortedTargetItems[sortedTargetItems.length - 1]?.order || null;
+      newOrder = generateKeyBetween(lastOrder, null);
+    }
+
+    // Update in IndexedDB
+    await db.items.update(movingItemId, {
+      listId: moveTargetListId,
+      order: newOrder,
+      updatedby: username || "Anonymous"
+    });
+
+    // Sync to Supabase
+    await supabase
+      .from("items")
+      .update({
+        list_id: moveTargetListId,
+        order: newOrder,
+        updatedby: username || "Anonymous"
+      })
+      .eq("id", movingItemId);
+
+    // Reset state
+    cancelMoveItem();
+
+    // Show success indicator
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 2000);
+  };
+
+  const filteredItems = items.filter(item => {
+    if (selectedListId === null) {
+      // Show items with no list (null, undefined, or empty string)
+      return !item.listId;
+    }
+    // Show items matching the selected list
+    return item.listId === selectedListId;
+  });
+  const sortedItems = [...filteredItems].sort((a, b) =>
     a.order < b.order ? -1 : a.order > b.order ? 1 : 0
   );
 
@@ -331,11 +529,70 @@ export default function Home() {
               id="username"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value.slice(0, 255))}
+              onChange={(e) => setUsername(e.target.value)}
+              onBlur={(e) => setUsername(e.target.value.slice(0, 255))}
               placeholder="Enter your name..."
               className="px-3 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
+
+          {/* List Selection and Creation */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="listSelector" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              Select List
+            </label>
+            {creatingList ? (
+              <div className="flex flex-col gap-2 p-4 bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-300 dark:border-purple-700 rounded-lg">
+                <input
+                  type="text"
+                  value={newListName}
+                  onChange={(e) => setNewListName(e.target.value)}
+                  onBlur={(e) => setNewListName(e.target.value.slice(0, 255))}
+                  placeholder="List name..."
+                  autoFocus
+                  className="px-3 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleCreateList}
+                    disabled={!newListName.trim()}
+                    className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:bg-zinc-400 disabled:cursor-not-allowed"
+                  >
+                    Create List
+                  </button>
+                  <button
+                    onClick={cancelCreateList}
+                    className="flex-1 px-4 py-2 bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 rounded-lg hover:bg-zinc-300 dark:hover:bg-zinc-600 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <select
+                  id="listSelector"
+                  value={selectedListId || ""}
+                  onChange={(e) => setSelectedListId(e.target.value || null)}
+                  className="flex-1 px-3 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">All Items (No List)</option>
+                  {lists.map(list => (
+                    <option key={list.id} value={list.id}>
+                      {list.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => setCreatingList(true)}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors whitespace-nowrap"
+                >
+                  + New List
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center gap-2 px-3 py-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
             <span className="flex h-2 w-2 relative">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
@@ -356,7 +613,8 @@ export default function Home() {
               <input
                 type="text"
                 value={newItemText}
-                onChange={(e) => setNewItemText(e.target.value.slice(0, 255))}
+                onChange={(e) => setNewItemText(e.target.value)}
+                onBlur={(e) => setNewItemText(e.target.value.slice(0, 255))}
                 onKeyDown={handleNewItemKeyDown}
                 placeholder="Enter item name..."
                 autoFocus
@@ -429,8 +687,8 @@ export default function Home() {
                     <input
                       type="text"
                       value={editText}
-                      onChange={(e) => setEditText(e.target.value.slice(0, 255))}
-                      onBlur={() => handleEditSave(item.id)}
+                      onChange={(e) => setEditText(e.target.value)}
+                      onBlur={(e) => { setEditText(e.target.value.slice(0, 255)); handleEditSave(item.id); }}
                       onKeyDown={(e) => handleKeyDown(e, item.id)}
                       autoFocus
                       className="flex-1 bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 px-2 py-1 rounded border-2 border-blue-500 focus:outline-none"
@@ -468,8 +726,32 @@ export default function Home() {
                     {item.order}
                   </span>
                   <button
+                    onClick={() => startMoveItem(item.id)}
+                    className="pl-2 pr-1 py-1 text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-colors cursor-pointer"
+                    title="Move to list"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <polyline points="5 9 2 12 5 15" />
+                      <polyline points="9 5 12 2 15 5" />
+                      <polyline points="15 19 12 22 9 19" />
+                      <polyline points="19 9 22 12 19 15" />
+                      <line x1="2" y1="12" x2="22" y2="12" />
+                      <line x1="12" y1="2" x2="12" y2="22" />
+                    </svg>
+                  </button>
+                  <button
                     onClick={() => setExpandedItemId(expandedItemId === item.id ? null : item.id)}
-                    className="px-2 py-1 text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-colors cursor-pointer relative"
+                    className="pl-1 pr-2 py-1 text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-colors cursor-pointer relative"
                     title="Toggle comments"
                   >
                     <svg
@@ -514,6 +796,73 @@ export default function Home() {
         </footer>
       </main>
       <UpdateBanner show={newVersionAvailable} />
+
+      {/* Move Item Modal */}
+      {movingItemId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={cancelMoveItem}>
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mb-4">Move Item to List</h2>
+            <div className="flex flex-col gap-4">
+              <div>
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
+                  Select Target List
+                </label>
+                <select
+                  value={moveTargetListId || ""}
+                  onChange={(e) => setMoveTargetListId(e.target.value || null)}
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">No List</option>
+                  {lists.map(list => (
+                    <option key={list.id} value={list.id}>
+                      {list.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
+                  Position
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setMovePosition('top')}
+                    className={`flex-1 px-4 py-2 rounded-lg transition-colors cursor-pointer ${movePosition === 'top'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 hover:bg-zinc-300 dark:hover:bg-zinc-600'
+                      }`}
+                  >
+                    Top
+                  </button>
+                  <button
+                    onClick={() => setMovePosition('bottom')}
+                    className={`flex-1 px-4 py-2 rounded-lg transition-colors cursor-pointer ${movePosition === 'bottom'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 hover:bg-zinc-300 dark:hover:bg-zinc-600'
+                      }`}
+                  >
+                    Bottom
+                  </button>
+                </div>
+              </div>
+              <div className="flex gap-2 mt-2">
+                <button
+                  onClick={confirmMoveItem}
+                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  Move Item
+                </button>
+                <button
+                  onClick={cancelMoveItem}
+                  className="flex-1 px-4 py-2 bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 rounded-lg hover:bg-zinc-300 dark:hover:bg-zinc-600 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -171,7 +171,8 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
                     <input
                         type="text"
                         value={newCommentText}
-                        onChange={(e) => setNewCommentText(e.target.value.slice(0, 1000))}
+                        onChange={(e) => setNewCommentText(e.target.value)}
+                        onBlur={(e) => setNewCommentText(e.target.value.slice(0, 1000))}
                         onKeyDown={handleNewCommentKeyDown}
                         placeholder="Write a comment..."
                         autoFocus
@@ -214,8 +215,8 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
                                     <input
                                         type="text"
                                         value={editText}
-                                        onChange={(e) => setEditText(e.target.value.slice(0, 1000))}
-                                        onBlur={() => handleEditSave(comment.id)}
+                                        onChange={(e) => setEditText(e.target.value)}
+                                        onBlur={(e) => { setEditText(e.target.value.slice(0, 1000)); handleEditSave(comment.id); }}
                                         onKeyDown={(e) => handleKeyDown(e, comment.id)}
                                         autoFocus
                                         className="w-full bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 px-2 py-1 rounded border-2 border-blue-500 focus:outline-none text-sm"
