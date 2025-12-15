@@ -331,7 +331,7 @@ export default function Home() {
               id="username"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => setUsername(e.target.value.slice(0, 255))}
               placeholder="Enter your name..."
               className="px-3 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -356,7 +356,7 @@ export default function Home() {
               <input
                 type="text"
                 value={newItemText}
-                onChange={(e) => setNewItemText(e.target.value)}
+                onChange={(e) => setNewItemText(e.target.value.slice(0, 255))}
                 onKeyDown={handleNewItemKeyDown}
                 placeholder="Enter item name..."
                 autoFocus
@@ -429,7 +429,7 @@ export default function Home() {
                     <input
                       type="text"
                       value={editText}
-                      onChange={(e) => setEditText(e.target.value)}
+                      onChange={(e) => setEditText(e.target.value.slice(0, 255))}
                       onBlur={() => handleEditSave(item.id)}
                       onKeyDown={(e) => handleKeyDown(e, item.id)}
                       autoFocus
