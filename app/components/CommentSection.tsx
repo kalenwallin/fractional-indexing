@@ -171,7 +171,7 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
                     <input
                         type="text"
                         value={newCommentText}
-                        onChange={(e) => setNewCommentText(e.target.value)}
+                        onChange={(e) => setNewCommentText(e.target.value.slice(0, 1000))}
                         onKeyDown={handleNewCommentKeyDown}
                         placeholder="Write a comment..."
                         autoFocus
@@ -214,7 +214,7 @@ export function CommentSection({ itemId, username }: CommentSectionProps) {
                                     <input
                                         type="text"
                                         value={editText}
-                                        onChange={(e) => setEditText(e.target.value)}
+                                        onChange={(e) => setEditText(e.target.value.slice(0, 1000))}
                                         onBlur={() => handleEditSave(comment.id)}
                                         onKeyDown={(e) => handleKeyDown(e, comment.id)}
                                         autoFocus
