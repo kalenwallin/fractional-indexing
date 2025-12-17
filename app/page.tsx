@@ -670,8 +670,80 @@ export default function Home() {
                 onDragStart={() => handleDragStart(item)}
                 onDragOver={handleDragOver}
                 onDrop={() => handleDrop(item)}
-                className="flex items-center justify-between gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4 p-4 bg-zinc-100 dark:bg-zinc-800 rounded-lg cursor-move hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
               >
+                {/* Mobile: Row 1 - Checkbox, Order & Actions */}
+                <div className="flex sm:hidden items-center justify-between">
+                  <input
+                    type="checkbox"
+                    checked={item.completed || false}
+                    onChange={() => handleToggleComplete(item.id, item.completed || false)}
+                    className="w-5 h-5 cursor-pointer rounded border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 appearance-none checked:bg-blue-600 checked:border-blue-600 checked:dark:bg-blue-600 checked:dark:border-blue-600 focus:ring-2 focus:ring-blue-500 relative checked:after:content-['✓'] checked:after:absolute checked:after:left-1/2 checked:after:top-1/2 checked:after:-translate-x-1/2 checked:after:-translate-y-1/2 checked:after:text-white checked:after:text-sm checked:after:font-bold"
+                    title={item.completed ? "Mark as incomplete" : "Mark as complete"}
+                  />
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                      {item.order}
+                    </span>
+                    <button
+                      onClick={() => startMoveItem(item.id)}
+                      className="pl-2 pr-1 py-1 text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-colors cursor-pointer"
+                      title="Move to list"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="5 9 2 12 5 15" />
+                        <polyline points="9 5 12 2 15 5" />
+                        <polyline points="15 19 12 22 9 19" />
+                        <polyline points="19 9 22 12 19 15" />
+                        <line x1="2" y1="12" x2="22" y2="12" />
+                        <line x1="12" y1="2" x2="12" y2="22" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => setExpandedItemId(expandedItemId === item.id ? null : item.id)}
+                      className="pl-1 pr-2 py-1 text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-colors cursor-pointer relative"
+                      title="Toggle comments"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                      </svg>
+                      {allComments.filter(c => c.itemId === item.id).length > 0 && (
+                        <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-semibold rounded-full min-w-4 h-4 flex items-center justify-center px-1">
+                          {allComments.filter(c => c.itemId === item.id).length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      onClick={(e) => handleDelete(item.id, e)}
+                      className="pr-2 py-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors cursor-pointer"
+                      title="Delete task"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                {/* Mobile: Row 2 - Index & Name / Desktop: All content in one row */}
                 <div className="flex-1 flex items-center gap-4 min-w-0">
                   <span className="text-zinc-500 dark:text-zinc-400 font-semibold text-sm min-w-[1rem] text-center">
                     {index + 1}.
@@ -680,7 +752,7 @@ export default function Home() {
                     type="checkbox"
                     checked={item.completed || false}
                     onChange={() => handleToggleComplete(item.id, item.completed || false)}
-                    className="w-5 h-5 cursor-pointer rounded border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 appearance-none checked:bg-blue-600 checked:border-blue-600 checked:dark:bg-blue-600 checked:dark:border-blue-600 focus:ring-2 focus:ring-blue-500 relative checked:after:content-['✓'] checked:after:absolute checked:after:left-1/2 checked:after:top-1/2 checked:after:-translate-x-1/2 checked:after:-translate-y-1/2 checked:after:text-white checked:after:text-sm checked:after:font-bold"
+                    className="hidden sm:block w-5 h-5 cursor-pointer rounded border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-700 appearance-none checked:bg-blue-600 checked:border-blue-600 checked:dark:bg-blue-600 checked:dark:border-blue-600 focus:ring-2 focus:ring-blue-500 relative checked:after:content-['✓'] checked:after:absolute checked:after:left-1/2 checked:after:top-1/2 checked:after:-translate-x-1/2 checked:after:-translate-y-1/2 checked:after:text-white checked:after:text-sm checked:after:font-bold"
                     title={item.completed ? "Mark as incomplete" : "Mark as complete"}
                   />
                   {editingId === item.id ? (
@@ -703,6 +775,7 @@ export default function Home() {
                       >
                         {item.text}
                       </span>
+                      {/* Mobile: Row 3 - Author & Updated By / Desktop: Show inline */}
                       <div className="flex gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                         {item.author && (
                           <span className="truncate" title={`${item.author}`}>
@@ -721,7 +794,9 @@ export default function Home() {
                     </div>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+
+                {/* Desktop: Order & Actions */}
+                <div className="hidden sm:flex items-center gap-3">
                   <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
                     {item.order}
                   </span>
